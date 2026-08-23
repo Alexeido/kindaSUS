@@ -1,19 +1,18 @@
 import { MissionModule, escapeHtml } from '../types.js';
+import { photoScreen, mountPhoto } from '../photo-capture.js';
 
+// Se dibuja en la pizarra de verdad y se le hace una foto: el modelo de vision
+// decide si esta dibujado lo que se pedia. Nada de paint digital.
 class DrawMission extends MissionModule {
   static type = "DRAW";
   static metadata = {
-    name: "Dibujo", icon: "🎨", defaultInteractive: false
+    name: "Dibujo", icon: "🎨", defaultInteractive: true, desc: "Dibújalo en la pizarra y hazle una foto.",
   };
 
   constructor(mission) {
     super(mission);
     this.assignedObject = mission.metadata?.assignedObject || null;
     this.status = mission.status || "PENDING";
-  }
-
-  renderConfigContent() {
-    return DrawMission.getConfigFields(this.config);
   }
 
   static getConfigFields(config = {}) {
@@ -31,41 +30,23 @@ class DrawMission extends MissionModule {
     return config;
   }
 
-  // Document what instance data this mission generates
-  // Used by server-side registry in src/cards.js
-  static getMetadataSpec() {
-    return {
-      assignedObject: "single object randomly selected from drawObjects config array"
-    };
-  }
-
-  render(ctx) {
-    const statusClass = this.status === "DONE" ? "done" : "pending";
-    
-    return `<div class="mission ${statusClass}" data-mission-id="${this.id}" data-type="${this.type}">
-      <div class="meta">Dibujo · ${this.escapeHtml(this.zone)}</div>
-      <div class="title">${this.escapeHtml(this.name)}</div>
-    </div>`;
+  interactiveScreen() {
+    return photoScreen(this, `Foto del dibujo: ${escapeHtml(this.assignedObject || "—")}`);
   }
 
   renderPopupContent() {
-    const desc = this.assignedObject
-      ? `<p style="font-size:0.9rem;margin:0 0 10px 0">Dibuja: <strong>${this.escapeHtml(this.assignedObject)}</strong></p>`
-      : `<p style="font-size:0.9rem;margin:0 0 10px 0">Tarea de dibujo</p>`;
-    return `${desc}<button class="good" data-complete-popup="${this.id}">✓ Completar</button>`;
+    if (this.solved) return `<p class="tiny">Dibujo verificado.</p>`;
+    const objeto = this.assignedObject
+      ? `<strong>${escapeHtml(this.assignedObject)}</strong>`
+      : "lo que te haya tocado";
+    return `<p>Dibuja ${objeto} en la pizarra y hazle una foto.</p>
+      <p class="tiny">Solo hay una pizarra: espera tu turno si está ocupada.
+      Borra el dibujo al terminar.</p>
+      <button class="ghost" data-open-photo="${this.id}">📸 Fotografiar la pizarra</button>`;
   }
 
   mount(ctx) {
-    const completeBtn = document.querySelector(`[data-complete-popup="${this.id}"]`);
-    if (completeBtn) {
-      completeBtn.addEventListener('click', () => {
-        ctx.socket.emit("task:toggle", {
-          code: ctx.code,
-          sessionToken: ctx.sessionToken,
-          missionId: this.id,
-        });
-      });
-    }
+    mountPhoto(this, ctx, { facing: "environment" });
   }
 }
 

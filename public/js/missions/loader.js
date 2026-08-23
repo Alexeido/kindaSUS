@@ -9,7 +9,9 @@ class MissionLoader {
 
   async loadManifest() {
     try {
-      const res = await fetch('/js/missions/manifest.json');
+      // Relativa al modulo, no absoluta: asi hereda el prefijo /b/<build> y no
+      // se queda un manifiesto viejo cacheado apuntando a misiones que ya no estan.
+      const res = await fetch(new URL('./manifest.json', import.meta.url));
       if (!res.ok) throw new Error('Manifest not found');
       this.manifest = await res.json();
       return this.manifest;

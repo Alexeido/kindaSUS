@@ -1,5 +1,16 @@
 export function render(ctx) {
-  const players = ctx.meetingPlayers || [];
+  // Durante la reunion lobbyView sí manda `alive` de todos, así que se cruza
+  // con la lista del servidor: un muerto no puede aparecer como opción de voto
+  // aunque la lista de la reunión anterior se hubiera quedado pegada.
+  const room = ctx.room || {};
+  const muertos = new Set(
+    (room.players || []).filter((p) => p.alive === false).map((p) => p.id)
+  );
+  const players = (ctx.meetingPlayers || []).filter((p) => !muertos.has(p.id));
+
+  const me = ctx.me || {};
+  const estoyMuerto = me.alive === false;
+
   // For UI: "skip" represents skip vote, playerId for player vote, undefined = no vote yet
   // meetingVote: undefined=none, "skip"=skip, string=playerId
   const sel = ctx._vote || ctx.meetingVote;
@@ -20,11 +31,39 @@ export function render(ctx) {
       <span class="vote-tag">↺</span>
     </div>`;
 
+  // Los que han caído DESDE la reunión anterior: el momento de "ostiaaa".
+  const nuevos = ctx.meetingRevealed || [];
+  const aviso = nuevos.length
+    ? `<div class="deaths-flash">
+         <div class="tiny">HAN MUERTO</div>
+         <div class="deaths-names">${nuevos.map(escapeHtml).join(" · ")}</div>
+         ${
+           ctx.meetingFound
+             ? `<p class="tiny">${escapeHtml(ctx.meetingReporter || "Alguien")} encontró a
+                ${escapeHtml(ctx.meetingFound)}</p>`
+             : ""
+         }
+       </div>`
+    : "";
+
+  // Todos los que ya se sabe que están muertos.
+  const muertosConocidos = (ctx.me && ctx.me.deadKnown) || room.deadKnown || [];
+  const listaMuertos = muertosConocidos.length
+    ? `<div class="card">
+         <h3>☠️ Muertos (${muertosConocidos.length})</h3>
+         <ul class="dead-list">
+           ${muertosConocidos.map((p) => `<li>☠️ ${escapeHtml(p.name)}</li>`).join("")}
+         </ul>
+       </div>`
+    : "";
+
   // Gather phase: meeting is open but the admin hasn't started the timed vote yet.
   if (!voting) {
     return `
       <h1>🚨 Reunión</h1>
+      ${aviso}
       <p class="sub">Todos se reúnen. El anfitrión iniciará la votación.</p>
+      ${listaMuertos}
       ${
         ctx.isAdmin
           ? `<div class="card center">
@@ -32,6 +71,22 @@ export function render(ctx) {
              </div>`
           : `<div class="card center"><p class="countdown">Esperando al anfitrión…</p></div>`
       }
+    `;
+  }
+
+  // Un fantasma no vota. El servidor ya lo rechazaba, pero en silencio: la
+  // pantalla decía "voto registrado" y parecía que sí contaba.
+  if (estoyMuerto) {
+    return `
+      <h1>🚨 Reunión</h1>
+      <p class="sub">Debate y vota. El voto se revela al final.</p>
+      <div class="card center">
+        <div class="countdown" id="cd">--</div>
+      </div>
+      <div class="card center">
+        <div class="banner crew">👻 Estás muerto</div>
+        <p class="tiny">Puedes escuchar la reunión, pero no votar ni hablar.</p>
+      </div>
     `;
   }
 
@@ -43,7 +98,7 @@ export function render(ctx) {
     </div>
     <div class="card">
       <h3>Vota a un jugador</h3>
-      ${opts}
+      ${opts || `<p class="tiny">No queda nadie a quien votar.</p>`}
       ${skip}
       <p id="vote-status" class="tiny center"></p>
     </div>
@@ -63,6 +118,8 @@ export function mount(ctx) {
   }
 
   if (!voting) return;
+  // Los muertos no tienen nada que cablear: su pantalla no lleva opciones.
+  if ((ctx.me || {}).alive === false) return;
 
   // Restore vote state from server as source of truth (for reconnects)
   // meetingVote: undefined=none, "skip"=skip, string=playerId
@@ -70,7 +127,7 @@ export function mount(ctx) {
     const sel = ctx.meetingVote;
     ctx._vote = sel;
     const status = document.getElementById("vote-status");
-    status.textContent = "Voto registrado. Puedes cambiarlo.";
+    if (status) status.textContent = "Voto registrado. Puedes cambiarlo.";
     document.querySelectorAll(".vote-option").forEach((x) => {
       x.classList.toggle("sel", x.dataset.target === sel);
     });

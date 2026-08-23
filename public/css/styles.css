@@ -12,6 +12,18 @@
   --muted: #8aa6c0;
   --line: #2c4a68;
   --radius: 14px;
+  --radius-sm: 8px;
+  /* Escala de espaciado y de texto: antes solo habia un token de radio y
+     convivian cinco radios distintos y cinco tamanos de letra a mano. */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --fs-xs: 0.78rem;
+  --fs-sm: 0.88rem;
+  --fs-md: 1rem;
+  --tap: 44px; /* objetivo tactil minimo */
 }
 
 * {
@@ -110,8 +122,11 @@ button.warn {
   color: #4a3500;
 }
 
-input,
-textarea {
+/* Las casillas quedaban FUERA a proposito: la regla generica les ponia
+   width:100% y 12px de relleno, y se estiraban a lo ancho de la fila. */
+input:not([type="checkbox"]):not([type="radio"]),
+textarea,
+select {
   font: inherit;
   width: 100%;
   padding: 12px 14px;
@@ -120,6 +135,38 @@ textarea {
   background: var(--bg2);
   color: var(--text);
   margin-bottom: 10px;
+}
+
+/* `select` no tenia NI UNA regla en todo el proyecto: se pintaba como widget
+   nativo blanco sobre tarjeta oscura, y ademas se dimensionaba a su opcion mas
+   larga, desbordando la pagina en moviles estrechos. */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 40px;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238aa6c0' stroke-width='2.5' stroke-linecap='round'><path d='M6 9l6 6 6-6'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 18px;
+}
+select option {
+  background: var(--bg2);
+  color: var(--text);
+}
+
+input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  accent-color: var(--accent);
+  margin: 0;
+}
+
+input[type="file"] {
+  font-size: var(--fs-sm);
+  padding: var(--sp-2);
 }
 label {
   display: block;
@@ -320,39 +367,22 @@ label {
   align-items: center;
   max-width: 90vw;
 }
-#qr-svg {
-  background: #fff;
-  padding: 12px;
-  border-radius: 8px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  width: 274px;
-  height: 274px;
-}
-#qr-svg canvas,
-#qr-svg img {
-  display: block;
-  width: 250px;
-  height: 250px;
-}
-.modal img {
-  border-radius: 10px;
-}
-#qr-modal img {
-  max-width: 100%;
-  display: block;
-}
-#qr-svg {
+#qr-svg,
+.qr-box {
   background: #fff;
   padding: 12px;
   border-radius: 8px;
   box-sizing: border-box;
-  width: min(274px, 90vw);
+  width: min(274px, 78vw);
+  margin: 0 auto;
 }
 #qr-svg canvas,
-#qr-svg img {
+#qr-svg img,
+.qr-box canvas,
+.qr-box img {
   display: block;
+  width: 100%;
+  height: auto;
 }
 .modal img {
   border-radius: 10px;
@@ -468,31 +498,7 @@ label {
   color: var(--muted);
   font-weight: 700;
 }
-
-.kill-option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 14px;
-  background: var(--impostor);
-  border-radius: 12px;
-  margin-bottom: 8px;
-  cursor: pointer;
-  border: 2px solid transparent;
-  transition: opacity 0.15s ease;
-}
-.kill-option:hover {
-  opacity: 0.9;
-}
-.kill-option.disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-.kill-tag {
-  font-size: 0.8rem;
-  color: #fff;
-  font-weight: 700;
-}
+
 .admin-game-panel {
   border: 2px dashed var(--impostor);
 }
@@ -550,10 +556,6 @@ label {
   background: var(--warn);
   color: #000;
 }
-.brick-piece.clicked {
-  opacity: 0.5;
-  border-color: var(--good);
-}
 .kick-btn {
   width: auto;
   padding: 4px 10px;
@@ -563,33 +565,7 @@ label {
   margin-left: auto;
 }
 
-/* Sabotage summary card */
-.sabotage-summary {
-  border: 2px solid var(--impostor);
-}
-.sabotage-summary h3 {
-  color: var(--impostor);
-  margin-top: 0;
-  font-size: 1rem;
-}
-.sabotage-card {
-  background: var(--card2);
-  border-radius: 8px;
-  padding: 10px;
-  margin-bottom: 8px;
-}
-.sabotage-card:last-child {
-  margin-bottom: 0;
-}
-.sabotage-zones {
-  font-size: 0.8rem;
-  color: var(--muted);
-  margin: 4px 0;
-}
-.sabotage-time {
-  font-size: 0.75rem;
-  color: var(--impostor);
-}
+/* Sabotage summary card */
 
 /* Game timer bar */
 .game-timer {
@@ -617,19 +593,707 @@ label {
   color: var(--muted);
   text-align: center;
   margin: 4px 0 0;
+}
+
+/* ==========================================================================
+   Panel de anfitrion: asistente, acordeon, tarjetas y mapa.
+   Sustituye a los 45 `style=` inline que habia en lobby.js.
+   ========================================================================== */
+
+.btn-sm {
+  width: auto;
+  padding: 10px 12px;
+  font-size: var(--fs-sm);
+  min-height: var(--tap);
 }
-.sabotage-options {
+.btn-row {
   display: flex;
   flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+.btn-row > .btn-sm {
+  flex: 1 1 calc(50% - var(--sp-2));
+}
+.btn-stack > button + button,
+.btn-stack > details {
+  margin-top: var(--sp-2);
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--text);
+  min-height: var(--tap);
+  margin: var(--sp-2) 0;
+}
+.admin-panel .check {
+  margin-top: var(--sp-2);
+}
+.field {
+  margin-bottom: var(--sp-3);
+}
+.field > label {
+  margin: 0 0 var(--sp-1);
+}
+.sep {
+  border: none;
+  border-top: 1px solid var(--line);
+  margin: var(--sp-3) 0;
+}
+.sub-card {
+  background: var(--card2);
+  margin-top: var(--sp-3);
+}
+
+/* Boton de cerrar de los modales: estaba repetido inline en cuatro sitios. */
+.modal .card {
+  position: relative;
+  max-width: 360px;
+  width: 100%;
+}
+.modal-x {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--impostor);
+  color: #fff;
+  font-weight: 800;
+  padding: 0;
+  line-height: 36px;
+}
+.modal .card h3 {
+  margin-right: 44px;
+}
+
+/* ---- Asistente ---- */
+.wiz-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
+}
+.wiz-dots {
+  display: flex;
   gap: 6px;
-  margin-top: 8px;
 }
-.sab-opt {
-  width: auto;
-  padding: 8px 12px;
-  font-size: 0.85rem;
+.wiz-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--line);
 }
-.sab-opt.disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
+.wiz-dot.done {
+  background: var(--good);
+}
+.wiz-dot.on {
+  background: var(--accent);
+  transform: scale(1.35);
+}
+.wiz-foot {
+  margin-top: var(--sp-4);
+}
+
+/* ---- Acordeon ---- */
+.acc-item {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  margin-bottom: var(--sp-2);
+  background: var(--bg2);
+  overflow: hidden;
+}
+.acc-item > summary,
+.mcard > summary {
+  list-style: none;
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: 26px 1fr auto;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  min-height: var(--tap);
+}
+.acc-item > summary::-webkit-details-marker,
+.mcard > summary::-webkit-details-marker {
+  display: none;
+}
+.acc-line {
+  grid-column: 1 / -1;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.acc-body {
+  padding: 0 var(--sp-3) var(--sp-3);
+}
+
+/* ---- Tarjeta de mision / sabotaje ---- */
+.mcard {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  margin-bottom: var(--sp-2);
+  background: var(--card);
+}
+.mcard[open] {
+  border-color: var(--accent);
+}
+.mcard-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.mcard-icon {
+  font-size: 1.1rem;
+}
+.mcard-body {
+  padding: 0 var(--sp-3) var(--sp-3);
+}
+.mcard-del {
+  width: 100%;
+  margin-top: var(--sp-3);
+}
+.chips {
+  display: flex;
+  gap: var(--sp-1);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.chip {
+  font-size: var(--fs-xs);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--card2);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.chip-ok {
+  background: rgba(6, 214, 160, 0.18);
+  color: var(--good);
+}
+.chip-warn {
+  background: rgba(255, 209, 102, 0.18);
+  color: var(--warn);
+}
+.chip-danger {
+  background: rgba(239, 71, 111, 0.18);
+  color: var(--impostor);
+}
+.phys {
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-2);
+  border-top: 1px dashed var(--line);
+}
+.phys h4,
+.mcard-body h4 {
+  margin: var(--sp-2) 0 var(--sp-1);
+  font-size: var(--fs-sm);
+  color: var(--accent);
+}
+.phys-line {
+  margin: var(--sp-1) 0 0;
+}
+.spoint {
+  border-left: 3px solid var(--line);
+  padding-left: var(--sp-2);
+  margin-bottom: var(--sp-3);
+}
+.blockers {
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-sm);
+  padding: var(--sp-2) var(--sp-3);
+  margin: var(--sp-3) 0;
+  font-size: var(--fs-sm);
+}
+.blockers ul {
+  margin: var(--sp-1) 0 0;
+  padding-left: 18px;
+  color: var(--muted);
+}
+.danger-zone summary {
+  cursor: pointer;
+  color: var(--muted);
+  padding: var(--sp-2) 0;
+}
+
+/* ---- Mapa con pines ----
+   El zoom se aplica a .map-stage, no a la imagen: los pines van en porcentaje
+   y asi escalan y siguen anclados sin recalcular nada en JS. */
+.map-stage {
+  position: relative;
+  display: inline-block;
+  line-height: 0;
+  width: 100%;
+  transition: width 0.15s ease;
+}
+.map-stage img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.map-preview {
+  overflow: auto;
+  max-height: 45vh;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.pin {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  border: 2px solid #fff;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45);
+}
+.pin i {
+  position: absolute;
+  left: 50%;
+  top: 16px;
+  transform: translateX(-50%);
+  font-style: normal;
+  font-size: 10px;
+  line-height: 1.2;
+  white-space: nowrap;
+  background: rgba(5, 12, 22, 0.85);
+  color: var(--text);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.pin-other {
+  opacity: 0.5;
+  background: var(--muted);
+}
+.pin-other i {
+  opacity: 0.85;
+}
+.pin-self {
+  background: var(--accent);
+}
+.pin-done {
+  background: var(--good);
+}
+.pin-alarm {
+  background: var(--impostor);
+  animation: pulse 1.2s infinite;
+}
+@keyframes pulse {
+  50% {
+    box-shadow: 0 0 0 7px rgba(239, 71, 111, 0.28);
+  }
+}
+.map-pick .map-scroll {
+  max-height: 50vh;
+}
+
+/* ---- Sabotaje en juego ---- */
+.sabotage-live {
+  border: 2px solid var(--impostor);
+}
+.sab-points {
+  list-style: none;
+  padding: 0;
+  margin: var(--sp-2) 0;
+}
+.sab-points li {
+  padding: 4px 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.sab-points li.done {
+  color: var(--good);
+}
+.sab-opts {
+  margin-top: var(--sp-3);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  justify-content: center;
+}
+
+/* Objetivos tactiles que se quedaban por debajo del minimo. */
+.kick-btn,
+.map-toolbar .zoom-btn {
+  min-height: var(--tap);
+  min-width: var(--tap);
+}
+
+@media (min-width: 420px) {
+  .btn-row > .btn-sm {
+    flex: 1 1 calc(33.333% - var(--sp-2));
+  }
+}
+
+/* ==========================================================================
+   Minijuegos jugables en el movil.
+   ========================================================================== */
+
+.mg-card {
+  max-width: 380px;
+}
+.mg-area {
+  margin: var(--sp-3) 0;
+  min-height: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  align-items: center;
+  justify-content: center;
+}
+.mg-status {
+  min-height: 1.3em;
+  font-weight: 600;
+}
+
+/* Cables */
+.wiring {
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: stretch;
+  width: 100%;
+  gap: var(--sp-2);
+  touch-action: none;
+}
+.wire-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.wire-node {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  flex: 0 0 44px;
+  cursor: grab;
+}
+.wire-svg {
+  width: 100%;
+  height: 100%;
+  min-height: 220px;
+  pointer-events: none;
+}
+
+/* Simon dice */
+.simon {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--sp-2);
+  width: min(260px, 70vw);
+}
+.simon-pad {
+  aspect-ratio: 1;
+  border-radius: 14px;
+  opacity: 0.42;
+  transition: opacity 0.1s ease, transform 0.1s ease;
+  width: 100%;
+  padding: 0;
+}
+.simon-pad.on {
+  opacity: 1;
+  transform: scale(1.05);
+}
+
+/* Teclado */
+.keypad {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--sp-2);
+  width: 100%;
+}
+.key {
+  aspect-ratio: 1;
+  font-size: 1.2rem;
+  font-weight: 800;
+  padding: 0;
+  width: 100%;
+  background: var(--card2);
+  color: var(--text);
+  border: 2px solid var(--line);
+}
+.key.done {
+  background: var(--good);
+  color: #042;
+  opacity: 0.55;
+}
+
+/* Calibrar */
+.dial-face {
+  position: relative;
+  width: min(220px, 62vw);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 3px solid var(--line);
+  background: var(--bg2);
+  margin: 0 auto;
+  overflow: hidden;
+}
+.dial-zone {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(var(--good) 0 var(--sweep, 40deg), transparent 0);
+  opacity: 0.5;
+}
+.dial-needle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 46%;
+  background: var(--impostor);
+  transform-origin: 50% 0;
+  margin-left: -2px;
+  border-radius: 2px;
+}
+
+/* Tarjeta */
+.swipe-rail {
+  position: relative;
+  width: 100%;
+  height: 76px;
+  border-radius: 12px;
+  background: var(--bg2);
+  border: 2px dashed var(--line);
+  display: flex;
+  align-items: center;
+  padding: 6px;
+  touch-action: none;
+}
+.swipe-card {
+  width: 64px;
+  height: 100%;
+  border-radius: 8px;
+  background: var(--warn);
+  color: #4a3500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.6rem;
+  cursor: grab;
+  touch-action: none;
+}
+
+/* Estabilizar (giroscopio o dedo) */
+.gyro-arena {
+  position: relative;
+  width: min(280px, 76vw);
+  aspect-ratio: 1;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg2);
+  margin: 0 auto;
+  overflow: hidden;
+  touch-action: none;
+}
+.gyro-target {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border: 2px dashed var(--muted);
+  border-radius: 50%;
+}
+.gyro-target.on {
+  border-color: var(--good);
+  background: rgba(6, 214, 160, 0.18);
+}
+.gyro-dot {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent);
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 10px rgba(76, 201, 240, 0.6);
+}
+
+/* Vaciar basura */
+.hold-tube {
+  width: 74px;
+  height: 150px;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg2);
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+  margin: 0 auto;
+}
+.hold-fill {
+  width: 100%;
+  height: 0%;
+  background: var(--good);
+  transition: height 0.08s linear;
+}
+.hold-btn {
+  touch-action: none;
+}
+
+/* Asteroides */
+.ast-arena {
+  position: relative;
+  width: 100%;
+  height: 250px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: radial-gradient(circle at 30% 20%, #16263b, #0a1420);
+  overflow: hidden;
+  touch-action: none;
+}
+.ast {
+  position: absolute;
+  width: 38px;
+  height: 38px;
+  margin: -19px 0 0 -19px;
+  border-radius: 50%;
+  background: #7c5c3e;
+  border: 2px solid #a97c50;
+  cursor: pointer;
+}
+.ast.boom {
+  background: var(--warn);
+  transform: scale(1.5);
+  opacity: 0;
+  transition: all 0.18s ease;
+}
+
+/* Encuentra el distinto */
+.spot-grid {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+}
+.spot-cell {
+  aspect-ratio: 1;
+  font-size: 1.5rem;
+  padding: 0;
+  width: 100%;
+  background: var(--card2);
+  color: var(--text);
+  border: 1px solid var(--line);
+  line-height: 1;
+}
+
+/* Trazar rumbo */
+.trace-arena {
+  position: relative;
+  width: 100%;
+  height: 250px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg2);
+  touch-action: none;
+}
+.trace-pt {
+  position: absolute;
+  width: 38px;
+  height: 38px;
+  margin: -19px 0 0 -19px;
+  border-radius: 50%;
+  border: 2px solid var(--muted);
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  background: var(--card);
+}
+.trace-pt.on {
+  border-color: var(--good);
+  color: #042;
+  background: var(--good);
+}
+
+/* Boton de alarma y bloqueo por sabotaje */
+.pin-bell {
+  background: var(--warn);
+}
+.missions-blocked {
+  opacity: 0.75;
+  border: 2px dashed var(--impostor);
+}
+.missions-blocked .mission {
+  filter: grayscale(0.7);
+}
+.blocked-note {
+  color: var(--impostor);
+  font-weight: 600;
+}
+
+/* Ubicaciones de una misión: fila compacta */
+.spot {
+  border-left: 3px solid var(--line);
+  padding-left: var(--sp-2);
+  margin-bottom: var(--sp-2);
+}
+.spot .s-spot-name {
+  margin-bottom: var(--sp-1);
+}
+.spot-state {
+  margin: 0 0 var(--sp-1);
+}
+.spot .btn-row {
+  margin-top: 0;
+}
+.spot .btn-row > .btn-sm {
+  flex: 0 0 auto;
+  padding: 8px 10px;
+  min-width: var(--tap);
+}
+.muted { color: var(--muted); }
+.warnish { color: var(--warn); }
+
+.impostor-panel {
+  border: 2px solid var(--impostor);
+}
+.impostor-panel h3 {
+  color: var(--impostor);
+}
+
+/* Muertos y aviso de reunión */
+.deaths-flash {
+  background: var(--impostor);
+  color: #fff;
+  border-radius: var(--radius);
+  padding: var(--sp-3);
+  text-align: center;
+  margin-bottom: var(--sp-3);
+}
+.deaths-names {
+  font-size: 1.3rem;
+  font-weight: 800;
+  letter-spacing: 1px;
+  margin-top: 2px;
+}
+.dead-list {
+  list-style: none;
+  padding: 0;
+  margin: var(--sp-2) 0 0;
+}
+.dead-list li {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--card2);
+  margin-bottom: 6px;
+  opacity: 0.85;
+}
+.dead-card h3 {
+  color: var(--muted);
+}
+.ai-brief {
+  background: var(--card2);
+  border-left: 3px solid var(--accent);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius-sm);
+  margin-bottom: var(--sp-2);
+  white-space: pre-wrap;
+}
+textarea {
+  min-height: 90px;
+  resize: vertical;
 }

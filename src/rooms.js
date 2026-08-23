@@ -1,5 +1,6 @@
 const { v4: uuid } = require("uuid");
-const { defaultMissions, assignCards } = require("./cards");
+const { defaultMissions, defaultSabotages, assignCards } = require("./cards");
+const { generateToken, bindToken } = require("./tokens");
 
 const rooms = new Map(); // code -> Room
 
@@ -22,6 +23,7 @@ function createRoom() {
     adminToken: uuid(),
     status: "LOBBY",
     numImpostors: 1,
+    missionsPerPlayer: 5,
     missions: defaultMissions(),
     mapImageUrl: "/maps/placeholder.png",
     players: new Map(),
@@ -35,13 +37,19 @@ function createRoom() {
     meetingSec: 120,
     timeLimitSec: null,
     timeLimitEndsAt: null,
-    sabotages: [], // Array of active sabotages in room
+    startCooldownSec: 60,
+    scanMode: "QR", // "QR" | "NFC" — toda la partida usa uno u otro
+    // Registro unico de codigos fisicos de la sala.
+    tokens: new Map(), // token -> { kind: "PLAYER"|"MISSION"|"SABOTAGE_POINT", refId }
+    // Boton de alarma fisico: su QR se pega en la pared y quien lo escanea
+    // convoca reunion de urgencia. Su codigo vive en el registro de tokens.
+    alarmPoint: { mapX: null, mapY: null },
+    alarmCooldownSec: 60,
+    alarmUntil: 0,
+    // Definiciones de sabotaje del anfitrion (no las instancias activas).
+    sabotageDefs: defaultSabotages(), // [{ id, name, mode, durationSec, cooldownSec, windowSec, points:[{id,name,mapX,mapY}] }]
+    sabotages: [], // instancias activas
     sabotageCooldowns: {},
-    sabotageConfig: {
-      NFC: { enabled: true },
-      LIGHTS: { enabled: true },
-      REACTOR: { enabled: true }
-    }
   };
   rooms.set(code, room);
   return room;
@@ -63,11 +71,16 @@ function addPlayer(room, name, isAdmin) {
     role: null,
     cardId: null,
     alive: true,
+    bodyReported: false, // cadaver ya descubierto por alguien
     killCooldownUntil: 0,
+    tagToken: null, // pulsera / QR de identidad
     missions: [],
-    playerSabotages: [], // Sabotages targeting this player
   };
   room.players.set(id, player);
+  // Token propio desde el primer momento: asi el movil ya puede enseñar su QR
+  // sin que nadie tenga que imprimir ni vincular nada.
+  player.tagToken = generateToken(room);
+  bindToken(room, player.tagToken, "PLAYER", id);
   return player;
 }
 
@@ -89,41 +102,97 @@ function adminUrl(room, req) {
   return `${joinUrl(room, req)}?admin=${room.adminToken}`;
 }
 
+// Busca el codigo fisico vinculado a algo. El registro va de token -> dueño,
+// asi que para el camino inverso hay que recorrerlo; son decenas de entradas.
+function tokenOf(room, kind, refId) {
+  for (const [token, entry] of room.tokens) {
+    if (entry.kind === kind && entry.refId === refId) return token;
+  }
+  return null;
+}
+
 // Lobby/roster view — NEVER includes role or missions.
-function lobbyView(room) {
+// `forAdmin` decide si se revela quien sigue vivo: durante la partida eso solo
+// lo puede ver el anfitrion (antes iba a todo el mundo en cada tick).
+function lobbyView(room, forAdmin = false) {
   return {
     code: room.code,
     status: room.status,
     numImpostors: room.numImpostors,
     meetingSec: room.meetingSec,
     killCooldownSec: room.killCooldownSec,
+    startCooldownSec: room.startCooldownSec,
     timeLimitSec: room.timeLimitSec,
     timeLimitEndsAt: room.timeLimitEndsAt,
     mapImageUrl: room.mapImageUrl,
-    sabotageConfig: room.sabotageConfig,
-    sabotages: room.sabotages.map(s => ({
+    scanMode: room.scanMode,
+    alarmCooldownSec: room.alarmCooldownSec,
+    // La ubicacion del boton de alarma la ve todo el mundo: hay que poder correr
+    // hacia el. El codigo, solo el anfitrion.
+    alarmPoint: {
+      mapX: room.alarmPoint.mapX,
+      mapY: room.alarmPoint.mapY,
+      token: forAdmin ? tokenOf(room, "ALARM", "alarm") : undefined,
+      bound: !!tokenOf(room, "ALARM", "alarm"),
+    },
+    // Solo el anfitrion configura sabotajes; sus puntos y codigos no se filtran.
+    sabotageDefs: forAdmin
+      ? (room.sabotageDefs || []).map((s) => ({
+          ...s,
+          points: (s.points || []).map((p) => ({
+            ...p,
+            token: tokenOf(room, "SABOTAGE_POINT", p.id),
+          })),
+        }))
+      : undefined,
+    sabotages: room.sabotages.map((s) => ({
       id: s.id,
-      type: s.type,
+      name: s.name,
+      mode: s.mode,
       endsAt: s.endsAt,
-      targetZones: s.targetZones || []
+      // A los jugadores les interesa donde estan los puntos y cuales faltan.
+      points: (s.points || []).map((p) => ({
+        id: p.id,
+        name: p.name,
+        mapX: p.mapX,
+        mapY: p.mapY,
+        done: !!p.done,
+      })),
     })),
-    missions: room.missions.map((m) => ({
-      id: m.id,
-      name: m.name,
-      zone: m.zone,
-      desc: m.desc,
-      type: m.type || "GENERIC",
-      interactive: m.interactive || false,
-      config: m.config || {}
-    })),
+    // La config de mision lleva las coordenadas y va SOLO al anfitrion: si
+    // fuese a todos, cualquiera veria en las devtools misiones que no son suyas.
+    missions: room.missions.map((m) => {
+      const base = {
+        id: m.id,
+        name: m.name,
+        zone: m.zone,
+        type: m.type || "GENERIC",
+      };
+      if (forAdmin) {
+        base.desc = m.desc;
+        base.interactive = m.interactive || false;
+        base.config = m.config || {};
+        base.spots = (m.spots || []).map((s) => ({
+          ...s,
+          token: tokenOf(room, "MISSION_SPOT", s.id),
+        }));
+      }
+      return base;
+    }),
     players: Array.from(room.players.values()).map((p) => {
       const base = {
         id: p.id,
         name: p.name,
         isAdmin: p.isAdmin,
-        alive: p.alive,
         connected: p.connected,
       };
+      // Quien esta vivo es informacion sensible mientras se juega: un cadaver
+      // sin descubrir se veria desde las devtools de cualquiera.
+      if (forAdmin || room.status !== "RUNNING") base.alive = p.alive;
+      if (forAdmin) {
+        base.bodyReported = p.bodyReported;
+        base.tagToken = p.tagToken;
+      }
       // Reveal everything once the game is over.
       if (room.status === "ENDED") {
         base.role = p.role;
@@ -135,6 +204,11 @@ function lobbyView(room) {
       }
       return base;
     }),
+    // Quien se sabe que ha muerto: solo los cuerpos ya descubiertos. Un cadaver
+    // sin encontrar NO aparece aqui, que es lo que le da gracia al juego.
+    deadKnown: Array.from(room.players.values())
+      .filter((p) => !p.alive && p.bodyReported)
+      .map((p) => ({ id: p.id, name: p.name })),
     winner: room.winner,
     winnerReason: room.winnerReason,
   };
@@ -151,24 +225,56 @@ return {
     role: player.role,
     cardId: player.cardId,
     alive: player.alive,
+    bodyReported: player.bodyReported,
+    tagToken: player.tagToken,
+    scanMode: room.scanMode,
+    // Los impostores se conocen entre ellos (lobbyView solo suelta los roles al
+    // acabar, por eso la lista de aliados no aparecia nunca).
+    allies:
+      player.role === "IMPOSTOR"
+        ? Array.from(room.players.values())
+            .filter((p) => p.role === "IMPOSTOR" && p.id !== player.id)
+            .map((p) => ({ id: p.id, name: p.name, alive: p.alive }))
+        : [],
+    // Que sabotajes puede lanzar. Solo el impostor, y solo los que tienen algun
+    // punto con codigo: si no, seria una victoria regalada.
+    sabotageOptions:
+      player.role === "IMPOSTOR"
+        ? (room.sabotageDefs || [])
+            .filter(
+              (s) =>
+                s.enabled !== false &&
+                (s.points || []).some((p) => tokenOf(room, "SABOTAGE_POINT", p.id))
+            )
+            .map((s) => ({ id: s.id, name: s.name, mode: s.mode }))
+        : [],
     killCooldownUntil: player.killCooldownUntil,
     mapImageUrl: room.mapImageUrl,
+    // Donde esta el boton de alarma, para pintarlo en el mapa de todos.
+    alarmPoint: { mapX: room.alarmPoint.mapX, mapY: room.alarmPoint.mapY },
+    // Mientras haya un sabotaje activo no se puede hacer nada mas.
+    blockedBySabotage: room.sabotages.length > 0,
+    deadKnown: Array.from(room.players.values())
+      .filter((p) => !p.alive && p.bodyReported)
+      .map((p) => ({ id: p.id, name: p.name })),
     timeLimitEndsAt: room.timeLimitEndsAt,
     timeLimitSec: room.timeLimitSec,
     winner: room.winner,
     winnerReason: room.winnerReason,
-    sabotages: room.sabotages.map(s => ({
+    // Un sabotaje activo lo ve toda la sala: hay que poder ir a resolverlo.
+    sabotages: room.sabotages.map((s) => ({
       id: s.id,
-      type: s.type,
+      name: s.name,
+      mode: s.mode,
       endsAt: s.endsAt,
-      targetZones: s.targetZones || []
-    })), // All room sabotages
-    playerSabotages: (player.playerSabotages || []).map(s => ({
-      id: s.id,
-      type: s.type,
-      endsAt: s.endsAt,
-      targetZones: s.targetZones || []
-    })), // Sabotages targeting this player
+      points: (s.points || []).map((p) => ({
+        id: p.id,
+        name: p.name,
+        mapX: p.mapX,
+        mapY: p.mapY,
+        done: !!p.done,
+      })),
+    })),
     meeting: room.meeting
         ? {
             reporterId: room.meeting.reporterId,
@@ -185,17 +291,36 @@ return {
                 : undefined,
           }
         : null,
-missions: player.missions.map((m) => ({
-          id: m.missionId,
-          name: missionInfo[m.missionId] ? missionInfo[m.missionId].name : "",
-          zone: missionInfo[m.missionId] ? missionInfo[m.missionId].zone : "",
-          desc: missionInfo[m.missionId] ? missionInfo[m.missionId].desc : "",
-          type: missionInfo[m.missionId] ? missionInfo[m.missionId].type : "GENERIC",
-          interactive: missionInfo[m.missionId] ? missionInfo[m.missionId].interactive : false,
-          config: missionInfo[m.missionId] ? missionInfo[m.missionId].config : {},
-          metadata: m.metadata || {},
-          status: m.status,
-        })),
+missions: player.missions.map((m) => {
+          const info = missionInfo[m.missionId] || {};
+          const cfg = info.config || {};
+          return {
+            id: m.missionId,
+            name: info.name || "",
+            zone: info.zone || "",
+            desc: info.desc || "",
+            type: info.type || "GENERIC",
+            interactive: info.interactive || false,
+            // Se copia la config MENOS lo que no le incumbe al jugador. Las
+            // coordenadas si van: son justo lo que tiene que ver en el mapa.
+            config: cfg,
+            metadata: m.metadata || {},
+            status: m.status,
+            startedAt: m.startedAt || null,
+            solved: !!m.solved,
+            // Solo LA ubicacion que le ha tocado a este jugador. Una mision
+            // puede estar en varios sitios, pero cada uno va al suyo.
+            point: (() => {
+              const s = (info.spots || []).find((x) => x.id === m.spotId);
+              return s && s.mapX != null ? { mapX: s.mapX, mapY: s.mapY, name: s.name } : null;
+            })(),
+            spotName: (() => {
+              const s = (info.spots || []).find((x) => x.id === m.spotId);
+              return s ? s.name || "" : "";
+            })(),
+            requiresScan: !!(cfg.requireStart || cfg.requireEnd),
+          };
+        }),
   };
 }
 

@@ -19,18 +19,6 @@ function simpleHash(str) {
   return Math.abs(hash);
 }
 
-function generateBrickPattern(config, player) {
-  const n = Math.max(1, Math.min(10, config.blocksLength || 4));
-  const colors = Array.isArray(config.availableColors) ? [...config.availableColors] : [];
-  const pattern = [];
-  const seed = simpleHash(player.id);
-  for (let i = 0; i < n && colors.length > 0; i++) {
-    const idx = (seed + i) % colors.length;
-    pattern.push(colors.splice(idx, 1)[0]);
-  }
-  return { pattern };
-}
-
 function generatePhotoObject(config, player) {
   if (Array.isArray(config.photoObjects) && config.photoObjects.length > 0) {
     const idx = simpleHash(player.id) % config.photoObjects.length;
@@ -47,4 +35,4 @@ function generateDrawObject(config, player) {
   return { assignedObject: objects[idx] };
 }
 
-module.exports = { generateBrickPattern, generatePhotoObject, generateDrawObject, DEFAULT_DRAW_OBJECTS, simpleHash };
+module.exports = { generatePhotoObject, generateDrawObject, DEFAULT_DRAW_OBJECTS, simpleHash };

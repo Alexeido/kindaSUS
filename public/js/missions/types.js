@@ -16,6 +16,11 @@ class MissionModule {
     this.interactive = mission.interactive || false;
     this.status = mission.status || "PENDING";
     this.config = mission.config || {};
+    this.metadata = mission.metadata || {};
+    this.spotName = mission.spotName || ""; // la ubicacion que le ha tocado
+    this.startedAt = mission.startedAt || null; // escaneo de llegada registrado
+    this.solved = !!mission.solved; // prueba superada, a falta del escaneo de salida
+    this.point = mission.point || null; // donde esta en el mapa
   }
 
   escapeHtml(s) {

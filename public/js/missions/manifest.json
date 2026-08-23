@@ -1,13 +1,19 @@
 {
   "version": "1.0",
-  "generated": "2026-07-11T05:32:22.000Z",
+  "generated": "2026-08-22T00:00:00.000Z",
   "missions": [
-    { "id": "DRAW", "path": "./missions/draw.js" },
-    { "id": "BRICK", "path": "./missions/brick.js" },
-    { "id": "BASKET", "path": "./missions/basket.js" },
-    { "id": "NERF", "path": "./missions/nerf.js" },
+    { "id": "WIRING", "path": "./missions/wiring.js" },
+    { "id": "REACTOR", "path": "./missions/reactor.js" },
+    { "id": "KEYPAD", "path": "./missions/keypad.js" },
+    { "id": "DIAL", "path": "./missions/dial.js" },
+    { "id": "SWIPE", "path": "./missions/swipe.js" },
+    { "id": "GYRO", "path": "./missions/gyro.js" },
+    { "id": "HOLD", "path": "./missions/hold.js" },
+    { "id": "ASTEROIDS", "path": "./missions/asteroids.js" },
+    { "id": "SPOT", "path": "./missions/spot.js" },
+    { "id": "TRACE", "path": "./missions/trace.js" },
+    { "id": "AI", "path": "./missions/ai.js" },
     { "id": "PHOTO", "path": "./missions/photo.js" },
-    { "id": "CLEAN", "path": "./missions/clean.js" },
-    { "id": "NFC_TASK", "path": "./missions/nfctask.js" }
+    { "id": "DRAW", "path": "./missions/draw.js" }
   ]
 }
